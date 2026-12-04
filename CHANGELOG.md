@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+Capture pause. The stream path gains a stop entry point and the ops table gains a matching callback, so an application can halt video while another user needs the shared bus and resume afterwards without giving up the configured receiver or frame buffers.
+
+- New `tcam_stream_stop()` in `tcam.h`. It checks the object and calls the port's new `stream.stop` callback; it makes no other port call and keeps no state, so the port owns everything that must survive the pause.
+- New required callback `stream.stop` in `tcam_ops_t`. A port stops capture but leaves the receiver armed and the frame buffers in place, discards partially captured data, and treats a stop of an already stopped path as success. A later `tcam_stream_start()` resumes; the port rebuilds whatever the capture reset, so no new `configure` is implied.
+- `tcam_init()` now validates eight callbacks instead of seven. `tcam_stream_start()` is unchanged and still arms then starts, so existing callers that never stop keep working.
+- Breaking change for ports: `tcam_ops_t` gains `stream.stop`. A port written for 0.1.2 fails to compile until the callback is added; the library rejects a table with it set to `NULL` as a missing callback.
+- No protocol, frame layout, decode arithmetic or unit changed. The 0.1.2 contract and its known gaps carry over.
+
 ## 0.1.2
 
 Stream path unified behind the bound model. The per-model stream entry points and per-model frame-info types are gone; `tcam.h` now declares one set of entry points that dispatch on `tcam->model`, and one shared `tcam_stream_frame_info_t`.

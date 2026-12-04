@@ -2,7 +2,7 @@
 
 Thermal camera command and frame drivers for embedded C99 targets, with no OS dependency, no HAL, no dynamic allocation and no writable static data.
 
-The library drives two camera modules behind one caller-supplied port. For each module it owns the command framing, the checksum, the response validation, the parameter units and ranges, and the parameter block that travels with the video stream. The transport is yours: three command callbacks and four stream callbacks in `tcam_ops_t`, bound once with `tcam_init()` against an explicit model. Power, reset, pin muxing, UART/DCMI start-up and the frame memory stay outside the library.
+The library drives two camera modules behind one caller-supplied port. For each module it owns the command framing, the checksum, the response validation, the parameter units and ranges, and the parameter block that travels with the video stream. The transport is yours: three command callbacks and five stream callbacks in `tcam_ops_t`, bound once with `tcam_init()` against an explicit model. Power, reset, pin muxing, UART/DCMI start-up and the frame memory stay outside the library.
 
 ## Scope
 
@@ -11,7 +11,7 @@ Supported:
 - One camera per `tcam_t` object, bound to `TCAM_MODEL_MINI212` or `TCAM_MODEL_TM30` at initialisation. The shared entry points (`tcam_device_probe()` and the `tcam_stream_*` functions) dispatch on that tag; every per-model driver function refuses an object bound to a different model.
 - MINI212: status, digital-video, settings, focus and custom-data pages; image colour, tone, preset, spatial/temporal denoising, detail enhancement, brightness, contrast, mirror and zoom; shutter and scene compensation; bad-point add and save; distance, emissivity, humidity, reflected and atmospheric temperature; single- and two-point calibration; save and factory restore; per-model frame decode.
 - TM30: CID, serial number, model number, firmware and FPGA versions and build dates, camera calibration date and time; reset, save and factory restore; shutter, background and vignetting correction; auto-shutter mode and timed interval; cursor display, position and bad-point control; brightness, contrast, detail enhancement and both denoisers; 16 colour palettes, mirror and rotate; stream format and YUV resolution; measurement enable, unit and range; emissivity, distance, reflected and atmospheric temperature, humidity; calibration parameters and calibration state; per-model frame decode.
-- Complete-frame capture for both models through one set of entry points: `tcam_stream_start()` arms the port for the model's exact frame size, `tcam_stream_frame_acquire()` hands over one complete frame, `tcam_stream_frame_release()` returns it, and `tcam_stream_frame_decode()` validates the embedded parameter block and returns read-only MT and YUV matrix views plus frame statistics.
+- Complete-frame capture for both models through one set of entry points: `tcam_stream_start()` arms the port for the model's exact frame size, `tcam_stream_stop()` pauses capture without giving up the configured buffers, `tcam_stream_frame_acquire()` hands over one complete frame, `tcam_stream_frame_release()` returns it, and `tcam_stream_frame_decode()` validates the embedded parameter block and returns read-only MT and YUV matrix views plus frame statistics.
 
 Not supported, by design:
 
@@ -25,7 +25,7 @@ Not supported, by design:
 ## Requirements
 
 - C99 and `<stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `<string.h>`. No CMSIS, device or OS header.
-- One caller-owned `tcam_t` per camera and one caller-owned `const tcam_ops_t` with all seven callbacks, kept valid while bound.
+- One caller-owned `tcam_t` per camera and one caller-owned `const tcam_ops_t` with all eight callbacks, kept valid while bound.
 - Blocking calls from task or main-loop context. The library has no lock and no interrupt-safety contract; serialize access to the command path and to the stream path yourself.
 
 ## Quick start
@@ -42,6 +42,7 @@ static const tcam_ops_t port_ops = {
     .cmd.flush_rx        = my_cmd_flush_rx,
     .stream.configure    = my_stream_configure,
     .stream.start        = my_stream_start,
+    .stream.stop         = my_stream_stop,
     .stream.acquire_frame = my_stream_acquire_frame,
     .stream.release_frame = my_stream_release_frame,
 };
@@ -74,13 +75,20 @@ if (tcam_stream_frame_acquire(&camera, &frame, 1000U) == TCAM_OK) {
     }
     (void)tcam_stream_frame_release(&camera);
 }
+
+/* Pause capture while another user needs the bus, then resume. The receiver
+   and the frame buffers stay configured; the port rebuilds whatever capture
+   reset, so no new tcam_stream_start() reconfiguration is needed. */
+(void)tcam_stream_stop(&camera);
+/* ... */
+(void)tcam_stream_start(&camera);
 ```
 
 `tcam_init()` is called once; every later call takes only the camera object, because the model tag and the ops pointer are stored in it. `tcam_device_probe()` and the `tcam_stream_*` functions are model-agnostic and dispatch on the bound tag. The two model headers stay independent: include only the one whose per-model functions you call, and compile only the driver you use if you prefer.
 
 ## Frames
 
-`tcam_stream_start()` calls the port's configure callback with the exact byte count.
+`tcam_stream_start()` calls the port's configure callback with the exact byte count. `tcam_stream_stop()` pauses capture without reconfiguring; a later `tcam_stream_start()` re-arms with the same size and resumes.
 
 | Model | Frame size | Content |
 | --- | ---: | --- |
@@ -97,7 +105,7 @@ The two drivers issue every command exchange with fixed timeouts: `send` 20 ms, 
 
 ## Porting
 
-See [doc/porting.md](doc/porting.md) for the contract of each ops entry, the exchange order the drivers use, and the command frame formats for transport debugging. [examples/tcam_port_template.c](examples/tcam_port_template.c) is a non-functional skeleton with all seven callbacks.
+See [doc/porting.md](doc/porting.md) for the contract of each ops entry, the exchange order the drivers use, and the command frame formats for transport debugging. [examples/tcam_port_template.c](examples/tcam_port_template.c) is a non-functional skeleton with all eight callbacks.
 
 ## Integration
 

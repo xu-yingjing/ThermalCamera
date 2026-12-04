@@ -37,6 +37,7 @@ typedef struct {
     struct {
         tcam_status_t (*configure)(uint32_t frame_size);
         tcam_status_t (*start)(void);
+        tcam_status_t (*stop)(void);
         tcam_status_t (*acquire_frame)(void **frame, uint32_t timeout_ms);
         tcam_status_t (*release_frame)(void);
     } stream;
@@ -75,6 +76,8 @@ tcam_status_t tcam_init(tcam_t *tcam, tcam_model_t model, const tcam_ops_t *ops)
 tcam_status_t tcam_device_probe(tcam_t *tcam);
 
 tcam_status_t tcam_stream_start(const tcam_t *tcam);
+
+tcam_status_t tcam_stream_stop(const tcam_t *tcam);
 
 tcam_status_t tcam_stream_frame_acquire(const tcam_t *tcam, void **frame, uint32_t timeout_ms);
 

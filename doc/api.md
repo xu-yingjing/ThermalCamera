@@ -10,7 +10,7 @@ A call that returns `TCAM_ERROR` has performed no processing the caller can use:
 tcam_status_t tcam_init(tcam_t *tcam, tcam_model_t model, const tcam_ops_t *ops);
 ```
 
-Validates the object pointer, the model (`TCAM_MODEL_UNKNOWN` and values at or beyond `TCAM_MODEL_COUNT` are rejected), the table pointer and all seven callbacks, then stores the model tag and the table pointer. Returns `TCAM_ERROR` without storing anything if a check fails.
+Validates the object pointer, the model (`TCAM_MODEL_UNKNOWN` and values at or beyond `TCAM_MODEL_COUNT` are rejected), the table pointer and all eight callbacks, then stores the model tag and the table pointer. Returns `TCAM_ERROR` without storing anything if a check fails.
 
 The ops table must stay valid for the object's lifetime, normally as a `static const` object. The library keeps a pointer, not a copy. `tcam_init()` sends nothing: the module must already be powered and past its boot time when the first command is issued, and `tcam_device_probe()` is the first exchange.
 
@@ -124,6 +124,7 @@ Version and date replies are the only BCD-encoded parameters in the driver; time
 The stream functions live in `tcam.h` and follow the same shape for both models:
 
 - `tcam_stream_start()` looks up the model's frame size, calls the port's `configure` callback with it and then `start`. Calling it again re-arms the port with the same size.
+- `tcam_stream_stop()` calls the port's `stop` callback and nothing else. It pauses capture while the receiver and frame buffers stay configured, so a later `tcam_stream_start()` resumes without re-allocation; a port is expected to treat a stop of an already stopped path as success. The library keeps no state between the two calls.
 - `tcam_stream_frame_acquire(tcam, &frame, timeout_ms)` waits up to `timeout_ms` in the port for one complete frame and stores its address. The library never copies the frame; it stays valid until release.
 - `tcam_stream_frame_release()` hands the frame back to the port. Decode before release.
 - `tcam_stream_frame_decode(tcam, frame, &info)` makes no port call. It dispatches to the bound model's decoder, validates the parameter signature and fills the info structure; matrix views point into `frame`.

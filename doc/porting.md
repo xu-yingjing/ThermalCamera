@@ -1,10 +1,10 @@
 # Porting
 
-The library uses `tcam_ops_t` (`src/tcam.h`): seven required callbacks and no `context` pointer. Three of them operate the command UART, four operate the video capture path. Ports normally keep the controller state in file-scope variables next to the callbacks.
+The library uses `tcam_ops_t` (`src/tcam.h`): eight required callbacks and no `context` pointer. Three of them operate the command UART, five operate the video capture path. Ports normally keep the controller state in file-scope variables next to the callbacks.
 
-Call `tcam_init()` before anything else. It validates the object, the model and all seven callbacks, and stores the table by pointer: the table must have static storage duration and stay valid while bound. Nothing is generated, and there is no configuration header.
+Call `tcam_init()` before anything else. It validates the object, the model and all eight callbacks, and stores the table by pointer: the table must have static storage duration and stay valid while bound. Nothing is generated, and there is no configuration header.
 
-The library never calls a port callback from interrupt context and never re-enters the port from inside a callback. It does not lock: a port shared by more than one task needs external serialization, and the camera object itself must not be used concurrently.
+The library never calls a port callback from interrupt context and never re-enters the port from inside a callback. It does not lock: a port shared by more than one task needs external serialization, and the camera object itself must not be used concurrently. `tcam_stream_stop()` and `tcam_stream_start()` are the intended pair for pausing capture, for example while the bus is needed by another peripheral; the library keeps no state across the pair, so the port owns everything that must survive a stop.
 
 ## Exchange order
 
@@ -61,7 +61,11 @@ Arm the capture path for exactly `frame_size` bytes without starting it: a DCMI-
 
 ### `stream.start(void)`
 
-Start capture now that the receiver is armed. Called immediately after a successful `configure`. Return `TCAM_ERROR` if the capture cannot be started; the library then reports the `tcam_stream_start()` failure.
+Start capture now that the receiver is armed. Called immediately after a successful `configure`. Return `TCAM_ERROR` if the capture cannot be started; the library then reports the `tcam_stream_start()` failure. A port must be able to start again after `stream.stop()` without a new `configure`, so resume has to rebuild whatever the hardware reset when capture was disabled.
+
+### `stream.stop(void)`
+
+Stop capture and leave the receiver armed and the frame buffers in place, so a later `start()` resumes without reconfiguration. The port should quiesce the capture path (disable the receiver and its transfer, discard partially captured data) and must return `TCAM_OK` when the path is already stopped, so `tcam_stream_stop()` is safe to call twice. Called by `tcam_stream_stop()`; return `TCAM_ERROR` only if the capture path cannot be brought to rest, and the library then reports the failure.
 
 ### `stream.acquire_frame(void **frame, uint32_t timeout_ms)`
 
@@ -79,6 +83,7 @@ Hand the buffer back to the capture path. The library calls it only after a succ
 | `tcam_device_probe`, `tcam_*_probe`, every `get_*` | `cmd.flush_rx`, `cmd.send`, `cmd.recv` (twice for MINI212) |
 | every `set_*`, every `do_*` | `cmd.flush_rx`, `cmd.send`, `cmd.recv` (once) |
 | `tcam_stream_start` | `stream.configure`, `stream.start` |
+| `tcam_stream_stop` | `stream.stop` |
 | `tcam_stream_frame_acquire` | `stream.acquire_frame` |
 | `tcam_stream_frame_release` | `stream.release_frame` |
 | `tcam_stream_frame_decode` | none; frame memory only |

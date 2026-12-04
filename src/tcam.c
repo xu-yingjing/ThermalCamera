@@ -28,6 +28,7 @@ tcam_status_t tcam_init(tcam_t *tcam,
         (ops->cmd.flush_rx == NULL) ||
         (ops->stream.configure == NULL) ||
         (ops->stream.start == NULL) ||
+        (ops->stream.stop == NULL) ||
         (ops->stream.acquire_frame == NULL) ||
         (ops->stream.release_frame == NULL)) {
         return TCAM_ERROR;
@@ -79,6 +80,19 @@ tcam_status_t tcam_stream_start(const tcam_t *tcam)
     }
 
     if (tcam->ops->stream.start() != TCAM_OK) {
+        return TCAM_ERROR;
+    }
+
+    return TCAM_OK;
+}
+
+tcam_status_t tcam_stream_stop(const tcam_t *tcam)
+{
+    if (tcam_object_check(tcam) != TCAM_OK) {
+        return TCAM_ERROR;
+    }
+
+    if (tcam->ops->stream.stop() != TCAM_OK) {
         return TCAM_ERROR;
     }
 

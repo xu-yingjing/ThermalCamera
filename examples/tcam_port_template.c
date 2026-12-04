@@ -72,6 +72,14 @@ static tcam_status_t example_stream_start(void)
     return TCAM_ERROR;
 }
 
+/* Stop capture but keep the configured receiver and frame buffers intact, so a
+   later example_stream_start() can resume without reconfiguration. Called by
+   tcam_stream_stop(); stopping an already stopped path should succeed. */
+static tcam_status_t example_stream_stop(void)
+{
+    return TCAM_ERROR;
+}
+
 /* Wait up to timeout_ms for one complete frame and store its start address.
    The frame stays valid and unmodified until example_stream_release_frame();
    one outstanding frame at a time is enough for this library. */
@@ -96,6 +104,7 @@ static const tcam_ops_t example_ops = {
     .cmd.flush_rx = example_cmd_flush_rx,
     .stream.configure = example_stream_configure,
     .stream.start = example_stream_start,
+    .stream.stop = example_stream_stop,
     .stream.acquire_frame = example_stream_acquire_frame,
     .stream.release_frame = example_stream_release_frame,
 };
